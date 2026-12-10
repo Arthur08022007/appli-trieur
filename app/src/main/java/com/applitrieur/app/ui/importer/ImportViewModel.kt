@@ -68,6 +68,19 @@ class ImportViewModel(
         viewModelScope.launch { folderId = repo.createFolder(name) }
     }
 
+    /**
+     * Importe tout un dossier (album) du téléphone dans un dossier du même nom,
+     * créé s'il n'existe pas encore dans l'appli.
+     */
+    fun importAlbum(name: String) {
+        if (progress != null) return
+        viewModelScope.launch {
+            folderId = repo.folderNamed(name)
+            selection = media.filter { it.album == name }.map { it.uri }.toSet()
+            startImport()
+        }
+    }
+
     /** Copie la sélection dans le coffre ; les originaux copiés passent dans [pendingDeletion]. */
     fun startImport() {
         val chosen = media.filter { it.uri in selection }

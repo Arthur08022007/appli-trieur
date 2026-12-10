@@ -26,6 +26,9 @@ interface FolderDao {
     @Query("SELECT * FROM folders WHERE id = :id")
     fun observe(id: Long): Flow<Folder?>
 
+    @Query("SELECT * FROM folders WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun findByName(name: String): Folder?
+
     @Insert
     suspend fun insert(folder: Folder): Long
 

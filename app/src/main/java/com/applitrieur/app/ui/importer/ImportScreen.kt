@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.SelectAll
@@ -108,6 +109,7 @@ fun ImportScreen(
     val folders by repo.folders.collectAsStateWithLifecycle(emptyList())
     var access by remember { mutableStateOf(currentAccess(context)) }
     var pickingFolder by remember { mutableStateOf(false) }
+    var confirmAlbum by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         access = currentAccess(context)
@@ -219,7 +221,7 @@ fun ImportScreen(
                 Access.Full -> Unit
             }
 
-            if (vm.albums.size > 1) {
+            if (vm.albums.isNotEmpty()) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -228,6 +230,19 @@ fun ImportScreen(
                     vm.albums.forEach { a ->
                         FilterChip(selected = vm.album == a, onClick = { vm.album = a }, label = { Text(a) })
                     }
+                }
+            }
+
+            vm.album?.let { a ->
+                val n = vm.visible.size
+                OutlinedButton(
+                    onClick = { confirmAlbum = a },
+                    enabled = n > 0 && vm.progress == null,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Icon(Icons.Filled.CreateNewFolder, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Importer tout « $a » comme dossier ($n)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -271,6 +286,26 @@ fun ImportScreen(
                 }
             },
             confirmButton = {},
+        )
+    }
+
+    confirmAlbum?.let { a ->
+        val n = vm.media.count { it.album == a }
+        val exists = folders.any { it.name.equals(a.trim(), ignoreCase = true) }
+        AlertDialog(
+            onDismissRequest = { confirmAlbum = null },
+            title = { Text("Importer « $a » ?") },
+            text = {
+                Text(
+                    "$n élément(s) seront copiés dans " +
+                        (if (exists) "le dossier « $a » existant" else "un nouveau dossier « $a »") +
+                        ", puis retirés de la galerie."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmAlbum = null; vm.importAlbum(a) }) { Text("Importer") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAlbum = null }) { Text("Annuler") } },
         )
     }
 

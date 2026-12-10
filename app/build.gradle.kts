@@ -15,16 +15,31 @@ android {
         // avec MediaStore.createDeleteRequest (confirmation système).
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
+    }
+
+    // Clé de signature fixe (secrets GitHub SIGNING_KEYSTORE_BASE64 / SIGNING_PASSWORD) :
+    // chaque nouvel APK met à jour l'appli installée sans la désinstaller, donc sans
+    // perdre les médias rangés. Sans ces variables (build local), clé de debug.
+    val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("perso") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "appli-trieur"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // Build allégé pour installation personnelle (signé avec la clé de debug).
+            // Build allégé pour installation personnelle.
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("perso") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

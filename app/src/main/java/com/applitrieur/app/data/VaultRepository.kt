@@ -37,6 +37,10 @@ class VaultRepository(private val context: Context, db: AppDatabase) {
     fun folder(id: Long): Flow<Folder?> = folderDao.observe(id)
 
     suspend fun createFolder(name: String): Long = folderDao.insert(Folder(name = name.trim()))
+    /** Dossier portant ce nom (sans tenir compte des majuscules), créé s'il n'existe pas. */
+    suspend fun folderNamed(name: String): Long =
+        folderDao.findByName(name.trim())?.id ?: createFolder(name)
+
     suspend fun renameFolder(id: Long, name: String) = folderDao.rename(id, name.trim())
     suspend fun deleteFolder(id: Long) = folderDao.deleteKeepingMedia(id)
 
