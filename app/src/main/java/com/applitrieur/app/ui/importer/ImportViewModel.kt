@@ -112,10 +112,14 @@ class ImportViewModel(
                 progress = (i + 1) to pf.media.size
             }
             progress = null
+            val folderGone = folderSource.removeIfEmpty(pf.treeUri)
             message = buildString {
                 append("$copied élément(s) importé(s) dans « ${pf.name} »")
                 if (failed > 0) append(". $failed n'ont pas pu être copiés et restent sur le téléphone")
                 if (notDeleted > 0) append(". $notDeleted original(aux) n'ont pas pu être supprimés")
+                if (folderGone) append(". Dossier supprimé du téléphone")
+                else if (pf.otherFiles > 0) append(". Le dossier reste sur le téléphone avec ses ${pf.otherFiles} autre(s) fichier(s)")
+                else append(". Le dossier n'a pas pu être supprimé du téléphone")
             }
             reload()
         }

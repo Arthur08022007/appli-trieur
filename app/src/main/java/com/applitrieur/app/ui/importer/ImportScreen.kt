@@ -321,7 +321,8 @@ fun ImportScreen(
                 Text(
                     "${pf.media.size - videos} photo(s) et $videos vidéo(s) (sous-dossiers compris) seront copiées dans " +
                         (if (exists) "le dossier « ${pf.name} » existant" else "un nouveau dossier « ${pf.name} »") +
-                        ", puis supprimées du téléphone."
+                        ", puis supprimées du téléphone, ainsi que le dossier « ${pf.name} » lui-même." +
+                        (if (pf.otherFiles > 0) "\n\n${pf.otherFiles} autre(s) fichier(s) (ni photo ni vidéo) ne seront pas touchés : le dossier sera alors gardé avec eux." else "")
                 )
             },
             confirmButton = { TextButton(onClick = vm::importPhoneFolder) { Text("Importer") } },
