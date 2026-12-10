@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.AlertDialog
@@ -66,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.applitrieur.app.data.DeviceMediaSource
+import com.applitrieur.app.data.FolderSource
 import com.applitrieur.app.data.VaultRepository
 import com.applitrieur.app.ui.components.EmptyState
 import com.applitrieur.app.ui.components.FolderPickerDialog
@@ -104,12 +106,19 @@ fun ImportScreen(
 ) {
     val context = LocalContext.current
     val vm: ImportViewModel = viewModel(
-        factory = viewModelFactory { initializer { ImportViewModel(repo, source, initialFolderId) } },
+        factory = viewModelFactory { initializer {
+            ImportViewModel(repo, source, FolderSource(context.applicationContext), initialFolderId)
+        } },
     )
     val folders by repo.folders.collectAsStateWithLifecycle(emptyList())
     var access by remember { mutableStateOf(currentAccess(context)) }
     var pickingFolder by remember { mutableStateOf(false) }
     var confirmAlbum by remember { mutableStateOf<String?>(null) }
+
+    // Sélecteur de dossier d'Android : n'importe quel dossier du stockage du téléphone.
+    val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.scanPhoneFolder(uri)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         access = currentAccess(context)
@@ -164,6 +173,10 @@ fun ImportScreen(
                     IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { treeLauncher.launch(null) },
+                        enabled = vm.progress == null && !vm.scanning,
+                    ) { Icon(Icons.Filled.FolderOpen, "Importer un dossier du téléphone") }
                     if (vm.visible.isNotEmpty()) {
                         IconButton(onClick = vm::selectAllVisible) { Icon(Icons.Filled.SelectAll, "Tout sélectionner") }
                     }
@@ -286,6 +299,33 @@ fun ImportScreen(
                 }
             },
             confirmButton = {},
+        )
+    }
+
+    if (vm.scanning) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Lecture du dossier…") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = {},
+        )
+    }
+
+    vm.phoneFolder?.let { pf ->
+        val exists = folders.any { it.name.equals(pf.name.trim(), ignoreCase = true) }
+        val videos = pf.media.count { it.isVideo }
+        AlertDialog(
+            onDismissRequest = { vm.phoneFolder = null },
+            title = { Text("Importer « ${pf.name} » ?") },
+            text = {
+                Text(
+                    "${pf.media.size - videos} photo(s) et $videos vidéo(s) (sous-dossiers compris) seront copiées dans " +
+                        (if (exists) "le dossier « ${pf.name} » existant" else "un nouveau dossier « ${pf.name} »") +
+                        ", puis supprimées du téléphone."
+                )
+            },
+            confirmButton = { TextButton(onClick = vm::importPhoneFolder) { Text("Importer") } },
+            dismissButton = { TextButton(onClick = { vm.phoneFolder = null }) { Text("Annuler") } },
         )
     }
 

@@ -9,12 +9,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.applitrieur.app.data.DeviceMedia
 import com.applitrieur.app.data.DeviceMediaSource
+import com.applitrieur.app.data.FolderSource
+import com.applitrieur.app.data.PhoneFolder
 import com.applitrieur.app.data.VaultRepository
 import kotlinx.coroutines.launch
 
 class ImportViewModel(
     private val repo: VaultRepository,
     private val source: DeviceMediaSource,
+    private val folderSource: FolderSource,
     initialFolderId: Long?,
 ) : ViewModel() {
 
@@ -66,6 +69,56 @@ class ImportViewModel(
 
     fun createFolder(name: String) {
         viewModelScope.launch { folderId = repo.createFolder(name) }
+    }
+
+    /** Dossier du téléphone choisi avec le sélecteur système, en attente de confirmation. */
+    var phoneFolder by mutableStateOf<PhoneFolder?>(null)
+    var scanning by mutableStateOf(false)
+        private set
+
+    fun scanPhoneFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            scanning = true
+            val result = runCatching { folderSource.scan(treeUri) }.getOrNull()
+            scanning = false
+            when {
+                result == null -> message = "Impossible de lire ce dossier"
+                result.media.isEmpty() -> message = "Aucune photo ni vidéo dans « ${result.name} »"
+                else -> phoneFolder = result
+            }
+        }
+    }
+
+    /**
+     * Copie tout le dossier du téléphone dans un dossier de l'appli du même nom
+     * (créé s'il n'existe pas), puis supprime les originaux copiés avec succès.
+     */
+    fun importPhoneFolder() {
+        val pf = phoneFolder ?: return
+        phoneFolder = null
+        if (progress != null) return
+        viewModelScope.launch {
+            val target = repo.folderNamed(pf.name)
+            folderId = target
+            var copied = 0
+            var failed = 0
+            var notDeleted = 0
+            progress = 0 to pf.media.size
+            pf.media.forEachIndexed { i, m ->
+                if (repo.import(m, target)) {
+                    copied++
+                    if (!folderSource.delete(m.uri)) notDeleted++
+                } else failed++
+                progress = (i + 1) to pf.media.size
+            }
+            progress = null
+            message = buildString {
+                append("$copied élément(s) importé(s) dans « ${pf.name} »")
+                if (failed > 0) append(". $failed n'ont pas pu être copiés et restent sur le téléphone")
+                if (notDeleted > 0) append(". $notDeleted original(aux) n'ont pas pu être supprimés")
+            }
+            reload()
+        }
     }
 
     /**
