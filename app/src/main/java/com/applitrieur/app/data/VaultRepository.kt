@@ -41,6 +41,7 @@ class VaultRepository(private val context: Context, db: AppDatabase) {
     suspend fun folderNamed(name: String): Long =
         folderDao.findByName(name.trim())?.id ?: createFolder(name)
 
+    suspend fun setCover(folderId: Long, mediaId: Long) = folderDao.setCover(folderId, mediaId)
     suspend fun renameFolder(id: Long, name: String) = folderDao.rename(id, name.trim())
     suspend fun deleteFolder(id: Long) = folderDao.deleteKeepingMedia(id)
 

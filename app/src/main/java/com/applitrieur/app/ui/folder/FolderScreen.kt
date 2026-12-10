@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -87,6 +88,16 @@ fun FolderScreen(
                     actions = {
                         IconButton(onClick = { selection = items.map { it.id }.toSet() }) {
                             Icon(Icons.Filled.SelectAll, "Tout sélectionner")
+                        }
+                        if (folderId != null && selection.size == 1) {
+                            IconButton(onClick = {
+                                val id = selection.first()
+                                scope.launch {
+                                    repo.setCover(folderId, id)
+                                    Toast.makeText(context, "Couverture du dossier modifiée", Toast.LENGTH_SHORT).show()
+                                }
+                                selection = emptySet()
+                            }) { Icon(Icons.Filled.Wallpaper, "Définir comme couverture") }
                         }
                         IconButton(onClick = { dialog = Dialog.Move }) {
                             Icon(Icons.AutoMirrored.Filled.DriveFileMove, "Déplacer")

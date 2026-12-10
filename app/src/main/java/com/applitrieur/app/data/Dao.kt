@@ -13,7 +13,10 @@ interface FolderDao {
         """
         SELECT f.id, f.name, f.createdAt,
             (SELECT COUNT(*) FROM media m WHERE m.folderId = f.id) AS count,
-            (SELECT m.fileName FROM media m WHERE m.folderId = f.id ORDER BY m.dateTaken DESC LIMIT 1) AS coverFile
+            COALESCE(
+                (SELECT m.fileName FROM media m WHERE m.id = f.coverMediaId AND m.folderId = f.id),
+                (SELECT m.fileName FROM media m WHERE m.folderId = f.id ORDER BY m.dateTaken DESC LIMIT 1)
+            ) AS coverFile
         FROM folders f
         ORDER BY f.name COLLATE NOCASE
         """
@@ -31,6 +34,9 @@ interface FolderDao {
 
     @Insert
     suspend fun insert(folder: Folder): Long
+
+    @Query("UPDATE folders SET coverMediaId = :mediaId WHERE id = :id")
+    suspend fun setCover(id: Long, mediaId: Long?)
 
     @Query("UPDATE folders SET name = :name WHERE id = :id")
     suspend fun rename(id: Long, name: String)

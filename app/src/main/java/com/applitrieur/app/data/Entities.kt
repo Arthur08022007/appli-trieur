@@ -10,6 +10,8 @@ data class Folder(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Média choisi comme couverture ; null = le plus récent du dossier. */
+    val coverMediaId: Long? = null,
 )
 
 /**
