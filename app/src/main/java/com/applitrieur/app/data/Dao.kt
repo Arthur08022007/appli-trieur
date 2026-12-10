@@ -46,12 +46,25 @@ interface FolderDao {
     }
 }
 
+/**
+ * Ordre d'affichage dans un dossier : d'abord les vidéos, puis les WebM et GIF,
+ * puis les photos. À type égal, du plus récent au plus ancien.
+ */
+const val TYPE_ORDER = """
+    CASE
+        WHEN mimeType IN ('video/webm', 'image/gif')
+            OR LOWER(fileName) LIKE '%.webm' OR LOWER(fileName) LIKE '%.gif' THEN 1
+        WHEN isVideo = 1 THEN 0
+        ELSE 2
+    END
+"""
+
 @Dao
 interface MediaDao {
-    @Query("SELECT * FROM media WHERE folderId = :folderId ORDER BY dateTaken DESC, id DESC")
+    @Query("SELECT * FROM media WHERE folderId = :folderId ORDER BY $TYPE_ORDER, dateTaken DESC, id DESC")
     fun observeInFolder(folderId: Long): Flow<List<MediaItem>>
 
-    @Query("SELECT * FROM media WHERE folderId IS NULL ORDER BY dateTaken DESC, id DESC")
+    @Query("SELECT * FROM media WHERE folderId IS NULL ORDER BY $TYPE_ORDER, dateTaken DESC, id DESC")
     fun observeUnsorted(): Flow<List<MediaItem>>
 
     @Query("SELECT COUNT(*) FROM media WHERE folderId IS NULL")
