@@ -2,16 +2,21 @@ package com.applitrieur.app.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Coffre de l'appli : copie les médias dans filesDir/vault (invisible pour la galerie),
@@ -89,11 +94,67 @@ class VaultRepository(private val context: Context, db: AppDatabase) {
         }
     }
 
-    /** Remet les éléments dans la galerie (Pictures/ ou Movies/Appli Trieur) puis les retire du coffre. */
+    // ---- Liens ----
+    /** Téléchargements de favicons : continuent même si l'utilisateur quitte l'écran. */
+    private val iconScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val iconsLoading = ConcurrentHashMap.newKeySet<Long>()
+
+    /**
+     * Enregistre un lien ([url] issue de [normalizeUrl]). Il apparaît tout de suite ;
+     * son favicon, et le titre de la page si [name] est vide, arrivent ensuite.
+     */
+    suspend fun addLink(url: String, name: String, folderId: Long?) {
+        val id = mediaDao.insert(
+            MediaItem(
+                fileName = "",
+                originalName = name.trim().ifEmpty { siteName(url) },
+                mimeType = "text/uri-list",
+                isVideo = false,
+                sizeBytes = 0,
+                durationMs = 0,
+                dateTaken = System.currentTimeMillis(),
+                folderId = folderId,
+                url = url,
+            )
+        )
+        loadIconIfMissing(id)
+    }
+
+    /** Cherche le favicon d'un lien qui n'en a pas encore (ajouté hors connexion par exemple). */
+    fun loadIconIfMissing(id: Long) {
+        if (!iconsLoading.add(id)) return
+        iconScope.launch {
+            try {
+                val item = mediaDao.getByIds(listOf(id)).firstOrNull() ?: return@launch
+                val url = item.url ?: return@launch
+                if (item.fileName.isNotEmpty()) return@launch
+                val info = runCatching { SiteInfoLoader.load(url) }.getOrNull() ?: return@launch
+                val name = if (item.originalName == siteName(url)) info.title ?: item.originalName else item.originalName
+                val file = info.icon?.let { saveIcon(it) }
+                val updated = mediaDao.updateLink(id, name, file?.name ?: "", file?.length() ?: 0)
+                if (updated == 0) file?.delete()
+            } finally {
+                iconsLoading.remove(id)
+            }
+        }
+    }
+
+    private fun saveIcon(icon: Bitmap): File? {
+        val file = File(vaultDir, "${UUID.randomUUID()}.png")
+        val ok = runCatching { file.outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            .getOrDefault(false)
+        if (!ok) file.delete()
+        return file.takeIf { ok }
+    }
+
+    /**
+     * Remet les éléments dans la galerie (Pictures/ ou Movies/Appli Trieur) puis les retire du coffre.
+     * Les liens sont ignorés : ils restent dans l'appli.
+     */
     suspend fun restore(ids: List<Long>): Int = withContext(Dispatchers.IO) {
         var ok = 0
         for (item in mediaDao.getByIds(ids)) {
-            if (restoreOne(item)) ok++
+            if (item.url == null && restoreOne(item)) ok++
         }
         ok
     }
@@ -134,7 +195,8 @@ class VaultRepository(private val context: Context, db: AppDatabase) {
     /** Supprime définitivement les éléments (fichier + base). */
     suspend fun deleteForever(ids: List<Long>) = withContext(Dispatchers.IO) {
         for (item in mediaDao.getByIds(ids)) {
-            fileOf(item).delete()
+            // Lien sans favicon : fileOf désignerait le dossier du coffre lui-même.
+            if (item.fileName.isNotEmpty()) fileOf(item).delete()
             mediaDao.delete(item)
         }
     }

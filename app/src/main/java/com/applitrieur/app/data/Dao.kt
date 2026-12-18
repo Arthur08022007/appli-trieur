@@ -15,7 +15,7 @@ interface FolderDao {
             (SELECT COUNT(*) FROM media m WHERE m.folderId = f.id) AS count,
             COALESCE(
                 (SELECT m.fileName FROM media m WHERE m.id = f.coverMediaId AND m.folderId = f.id),
-                (SELECT m.fileName FROM media m WHERE m.folderId = f.id ORDER BY m.dateTaken DESC LIMIT 1)
+                (SELECT m.fileName FROM media m WHERE m.folderId = f.id AND m.url IS NULL ORDER BY m.dateTaken DESC LIMIT 1)
             ) AS coverFile
         FROM folders f
         ORDER BY f.name COLLATE NOCASE
@@ -56,11 +56,12 @@ interface FolderDao {
 }
 
 /**
- * Ordre d'affichage dans un dossier : d'abord les vidéos, puis les WebM et GIF,
- * puis les photos. À type égal, du plus récent au plus ancien.
+ * Ordre d'affichage dans un dossier : d'abord les liens, puis les vidéos, puis les WebM
+ * et GIF, puis les photos. À type égal, du plus récent au plus ancien.
  */
 const val TYPE_ORDER = """
     CASE
+        WHEN url IS NOT NULL THEN -1
         WHEN mimeType IN ('video/webm', 'image/gif')
             OR LOWER(fileName) LIKE '%.webm' OR LOWER(fileName) LIKE '%.gif' THEN 1
         WHEN isVideo = 1 THEN 0
@@ -79,7 +80,7 @@ interface MediaDao {
     @Query("SELECT COUNT(*) FROM media WHERE folderId IS NULL")
     fun observeUnsortedCount(): Flow<Int>
 
-    @Query("SELECT fileName FROM media WHERE folderId IS NULL ORDER BY dateTaken DESC LIMIT 1")
+    @Query("SELECT fileName FROM media WHERE folderId IS NULL AND url IS NULL ORDER BY dateTaken DESC LIMIT 1")
     fun observeUnsortedCover(): Flow<String?>
 
     @Query("SELECT COUNT(*) AS n, COALESCE(SUM(sizeBytes), 0) AS bytes FROM media")
@@ -93,6 +94,10 @@ interface MediaDao {
 
     @Query("UPDATE media SET folderId = :folderId WHERE id IN (:ids)")
     suspend fun move(ids: List<Long>, folderId: Long?)
+
+    /** Retourne 0 si le lien a été supprimé entre-temps. */
+    @Query("UPDATE media SET originalName = :name, fileName = :iconFile, sizeBytes = :iconSize WHERE id = :id")
+    suspend fun updateLink(id: Long, name: String, iconFile: String, iconSize: Long): Int
 
     @Delete
     suspend fun delete(item: MediaItem)

@@ -50,7 +50,7 @@ import java.io.File
 @Composable
 fun ViewerScreen(repo: VaultRepository, folderId: Long?, startMediaId: Long, onBack: () -> Unit) {
     val items by remember(folderId) { repo.media(folderId) }.collectAsStateWithLifecycle(null)
-    val list = items ?: return
+    val list = remember(items) { items?.filter { it.url == null } } ?: return // les liens s'ouvrent dans le navigateur
     if (list.isEmpty()) {
         LaunchedEffect(Unit) { onBack() }
         return

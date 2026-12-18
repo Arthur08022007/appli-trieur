@@ -94,7 +94,8 @@ fun SettingsScreen(repo: VaultRepository, onBack: () -> Unit) {
                 Text(
                     "Désinstaller l'appli ou effacer ses données supprime définitivement les photos et vidéos qu'elle contient. " +
                         "Avant de désinstaller ou de changer de téléphone, remettez-les dans la galerie " +
-                        "(appui long sur les éléments, puis l'icône galerie).",
+                        "(appui long sur les éléments, puis l'icône galerie). " +
+                        "Les liens, eux, sont perdus : notez-les ailleurs.",
                     color = MaterialTheme.colorScheme.error,
                 )
             }

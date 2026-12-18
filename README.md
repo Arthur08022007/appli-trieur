@@ -22,6 +22,7 @@ Application Android pour mettre à l'abri ses photos et vidéos et les ranger.
 
 - **Importer** : écran qui affiche la galerie du téléphone (filtre par album), sélection multiple, choix du dossier de destination. Les fichiers sont copiés dans `filesDir/vault`, la copie est vérifiée (taille), puis Android demande de confirmer le retrait des originaux de la galerie. Si vous refusez, les originaux restent en place et les copies sont gardées dans l'appli.
 - **Dossiers** : créer, renommer, supprimer (le contenu passe dans « Non classés »). Appui long sur une vignette pour sélectionner, puis déplacer, remettre dans la galerie ou supprimer définitivement.
+- **Liens** : dans un dossier, l'icône de lien de la barre du haut ajoute un site internet. Les liens s'affichent avant les vidéos, avec le favicon du site, et s'ouvrent dans le navigateur. Le favicon et le titre sont lus directement sur le site, sans service tiers ; c'est le seul usage d'internet par l'appli.
 - **Visionneuse** : défilement entre les éléments d'un dossier, zoom (pincement / double appui) sur les photos, lecteur vidéo (Media3).
 - **Restaurer** : les éléments repartent dans `Pictures/Appli Trieur` ou `Movies/Appli Trieur` et quittent l'appli.
 - **Réglages** : espace utilisé, et lien vers l'accès spécial « Gestion des médias » (Android 12+) pour retirer les originaux sans confirmation.
@@ -38,7 +39,7 @@ Android 11 (API 30) minimum.
 
 ## Structure
 
-- `data/` : base Room (`Folder`, `MediaItem`), lecture de la galerie (`DeviceMediaSource`), coffre (`VaultRepository` : import, déplacement, restauration, suppression).
+- `data/` : base Room (`Folder`, `MediaItem`, qui sert aussi aux liens), lecture de la galerie (`DeviceMediaSource`), coffre (`VaultRepository` : import, déplacement, restauration, suppression).
 - `ui/` : écrans Compose (`home`, `folder`, `importer`, `viewer`, `settings`) et navigation.
 
 ## Statut

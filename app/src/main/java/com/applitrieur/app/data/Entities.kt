@@ -15,15 +15,15 @@ data class Folder(
 )
 
 /**
- * Photo ou vidéo stockée dans l'espace privé de l'appli (filesDir/vault).
+ * Photo ou vidéo stockée dans l'espace privé de l'appli (filesDir/vault), ou lien internet.
  * [folderId] null = « Non classés ».
  */
 @Entity(tableName = "media", indices = [Index("folderId")])
 data class MediaItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** Nom du fichier dans filesDir/vault. */
+    /** Nom du fichier dans filesDir/vault. Pour un lien : son favicon, vide s'il n'y en a pas. */
     val fileName: String,
-    /** Nom d'origine dans la galerie (utilisé lors d'une restauration). */
+    /** Nom d'origine dans la galerie (utilisé lors d'une restauration), ou nom du lien. */
     val originalName: String,
     val mimeType: String,
     val isVideo: Boolean,
@@ -33,6 +33,8 @@ data class MediaItem(
     val dateTaken: Long,
     val importedAt: Long = System.currentTimeMillis(),
     val folderId: Long?,
+    /** Adresse du site si l'élément est un lien ; null pour une photo ou une vidéo. */
+    val url: String? = null,
 )
 
 /** Dossier avec son nombre d'éléments et sa vignette de couverture. */

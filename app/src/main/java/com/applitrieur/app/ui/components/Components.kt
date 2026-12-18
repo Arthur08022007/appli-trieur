@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.AlertDialog
@@ -38,10 +41,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.applitrieur.app.data.Folder
+import com.applitrieur.app.data.normalizeUrl
+import java.io.File
 
 /** Vignette carrée d'une photo/vidéo, avec badge vidéo et coche de sélection. */
 @Composable
@@ -75,18 +83,51 @@ fun MediaThumb(
                 if (durationMs > 0) Text(formatDuration(durationMs), color = Color.White, fontSize = 11.sp)
             }
         }
-        if (selected != null) {
-            Icon(
-                if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .then(if (selected) Modifier.background(Color.White, RoundedCornerShape(50)) else Modifier),
+        SelectionMark(selected)
+    }
+}
+
+/** Vignette carrée d'un lien : favicon du site (ou icône de lien à défaut) et nom. */
+@Composable
+fun LinkThumb(icon: File?, name: String, selected: Boolean?, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(
+            Modifier.fillMaxSize().padding(if (selected == true) 12.dp else 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (icon != null) {
+                    AsyncImage(icon, null, contentScale = ContentScale.Fit, modifier = Modifier.size(48.dp))
+                } else {
+                    Icon(Icons.Filled.Link, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(
+                name,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        SelectionMark(selected)
     }
+}
+
+/** Coche de sélection ; rien si [selected] est null (pas de sélection en cours). */
+@Composable
+private fun BoxScope.SelectionMark(selected: Boolean?) {
+    if (selected == null) return
+    Icon(
+        if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+        contentDescription = null,
+        tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(4.dp)
+            .then(if (selected) Modifier.background(Color.White, RoundedCornerShape(50)) else Modifier),
+    )
 }
 
 fun formatDuration(ms: Long): String {
@@ -125,6 +166,40 @@ fun NameDialog(
         },
         confirmButton = {
             TextButton(enabled = text.isNotBlank(), onClick = { onConfirm(text.trim()) }) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
+}
+
+/** Saisie d'un lien ; [onConfirm] reçoit une adresse valide et un nom éventuellement vide. */
+@Composable
+fun LinkDialog(onDismiss: () -> Unit, onConfirm: (url: String, name: String) -> Unit) {
+    var address by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    val url = normalizeUrl(address)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ajouter un lien") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    singleLine = true,
+                    label = { Text("Adresse du site") },
+                    placeholder = { Text("exemple.com") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Nom (facultatif)") },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = url != null, onClick = { url?.let { onConfirm(it, name) } }) { Text("Ajouter") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
     )

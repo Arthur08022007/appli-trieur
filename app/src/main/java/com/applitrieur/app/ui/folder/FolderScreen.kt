@@ -1,5 +1,8 @@
 package com.applitrieur.app.ui.folder
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -13,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -45,12 +49,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.applitrieur.app.data.VaultRepository
 import com.applitrieur.app.ui.components.EmptyState
 import com.applitrieur.app.ui.components.FolderPickerDialog
+import com.applitrieur.app.ui.components.LinkDialog
+import com.applitrieur.app.ui.components.LinkThumb
 import com.applitrieur.app.ui.components.MediaThumb
 import com.applitrieur.app.ui.components.NameDialog
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-private enum class Dialog { None, Rename, DeleteFolder, Move, Restore, DeleteItems }
+private enum class Dialog { None, Rename, DeleteFolder, Move, Restore, DeleteItems, AddLink }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -70,6 +76,8 @@ fun FolderScreen(
 
     var selection by rememberSaveable { mutableStateOf(setOf<Long>()) }
     val selecting = selection.isNotEmpty()
+    /** Photos et vidéos sélectionnées : un lien ne va ni dans la galerie, ni en couverture. */
+    val selectedMedia = items.filter { it.id in selection && it.url == null }.map { it.id }
     var dialog by remember { mutableStateOf(Dialog.None) }
     var menu by remember { mutableStateOf(false) }
 
@@ -89,7 +97,7 @@ fun FolderScreen(
                         IconButton(onClick = { selection = items.map { it.id }.toSet() }) {
                             Icon(Icons.Filled.SelectAll, "Tout sélectionner")
                         }
-                        if (folderId != null && selection.size == 1) {
+                        if (folderId != null && selection.size == 1 && selectedMedia.size == 1) {
                             IconButton(onClick = {
                                 val id = selection.first()
                                 scope.launch {
@@ -102,8 +110,10 @@ fun FolderScreen(
                         IconButton(onClick = { dialog = Dialog.Move }) {
                             Icon(Icons.AutoMirrored.Filled.DriveFileMove, "Déplacer")
                         }
-                        IconButton(onClick = { dialog = Dialog.Restore }) {
-                            Icon(Icons.Filled.PhotoLibrary, "Remettre dans la galerie")
+                        if (selectedMedia.isNotEmpty()) {
+                            IconButton(onClick = { dialog = Dialog.Restore }) {
+                                Icon(Icons.Filled.PhotoLibrary, "Remettre dans la galerie")
+                            }
                         }
                         IconButton(onClick = { dialog = Dialog.DeleteItems }) {
                             Icon(Icons.Filled.Delete, "Supprimer")
@@ -117,6 +127,7 @@ fun FolderScreen(
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
                     },
                     actions = {
+                        IconButton(onClick = { dialog = Dialog.AddLink }) { Icon(Icons.Filled.AddLink, "Ajouter un lien") }
                         if (folderId != null) {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Options") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -144,7 +155,7 @@ fun FolderScreen(
             EmptyState(
                 Icons.Filled.AddPhotoAlternate,
                 "Dossier vide",
-                "Importez des médias ici, ou déplacez-y des éléments depuis un autre dossier (appui long pour sélectionner).",
+                "Importez des médias ici, ajoutez un lien internet, ou déplacez-y des éléments depuis un autre dossier (appui long pour sélectionner).",
                 Modifier.padding(padding),
             )
         } else {
@@ -155,25 +166,43 @@ fun FolderScreen(
             ) {
                 items(items, key = { it.id }) { item ->
                     val selected = item.id in selection
-                    MediaThumb(
-                        model = repo.fileOf(item),
-                        isVideo = item.isVideo,
-                        durationMs = item.durationMs,
-                        selected = if (selecting) selected else null,
-                        modifier = Modifier
-                            .padding(2.dp)
-                            .aspectRatio(1f)
-                            .combinedClickable(
-                                onClick = {
-                                    if (selecting) {
-                                        selection = if (selected) selection - item.id else selection + item.id
-                                    } else {
-                                        onOpen(item.id)
+                    val mark = if (selecting) selected else null
+                    val modifier = Modifier
+                        .padding(2.dp)
+                        .aspectRatio(1f)
+                        .combinedClickable(
+                            onClick = {
+                                if (selecting) {
+                                    selection = if (selected) selection - item.id else selection + item.id
+                                } else if (item.url != null) {
+                                    repo.loadIconIfMissing(item.id)
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+                                    } catch (e: ActivityNotFoundException) {
+                                        Toast.makeText(context, "Aucun navigateur pour ouvrir ce lien", Toast.LENGTH_SHORT).show()
                                     }
-                                },
-                                onLongClick = { selection = selection + item.id },
-                            ),
-                    )
+                                } else {
+                                    onOpen(item.id)
+                                }
+                            },
+                            onLongClick = { selection = selection + item.id },
+                        )
+                    if (item.url != null) {
+                        LinkThumb(
+                            icon = if (item.fileName.isEmpty()) null else repo.fileOf(item),
+                            name = item.originalName,
+                            selected = mark,
+                            modifier = modifier,
+                        )
+                    } else {
+                        MediaThumb(
+                            model = repo.fileOf(item),
+                            isVideo = item.isVideo,
+                            durationMs = item.durationMs,
+                            selected = mark,
+                            modifier = modifier,
+                        )
+                    }
                 }
             }
         }
@@ -182,6 +211,13 @@ fun FolderScreen(
     val ids = selection.toList()
     when (dialog) {
         Dialog.None -> Unit
+        Dialog.AddLink -> LinkDialog(
+            onDismiss = { dialog = Dialog.None },
+            onConfirm = { url, name ->
+                dialog = Dialog.None
+                scope.launch { repo.addLink(url, name, folderId) }
+            },
+        )
         Dialog.Rename -> NameDialog(
             title = "Renommer le dossier",
             initial = folder?.name ?: "",
@@ -225,14 +261,17 @@ fun FolderScreen(
         Dialog.Restore -> AlertDialog(
             onDismissRequest = { dialog = Dialog.None },
             title = { Text("Remettre dans la galerie ?") },
-            text = { Text("${ids.size} élément(s) seront replacés dans la galerie du téléphone (dossier « Appli Trieur ») et retirés de l'appli.") },
+            text = {
+                val links = if (selectedMedia.size < ids.size) " Les liens sélectionnés restent dans l'appli." else ""
+                Text("${selectedMedia.size} élément(s) seront replacés dans la galerie du téléphone (dossier « Appli Trieur ») et retirés de l'appli.$links")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     dialog = Dialog.None
                     scope.launch {
-                        val ok = repo.restore(ids)
+                        val ok = repo.restore(selectedMedia)
                         selection = emptySet()
-                        val failed = ids.size - ok
+                        val failed = selectedMedia.size - ok
                         Toast.makeText(
                             context,
                             if (failed == 0) "$ok élément(s) remis dans la galerie" else "$ok remis, $failed en échec",
@@ -246,7 +285,7 @@ fun FolderScreen(
         Dialog.DeleteItems -> AlertDialog(
             onDismissRequest = { dialog = Dialog.None },
             title = { Text("Supprimer définitivement ?") },
-            text = { Text("${ids.size} élément(s) seront effacés pour de bon. Ils ne sont plus dans la galerie : cette action est irréversible.") },
+            text = { Text("${ids.size} élément(s) seront effacés pour de bon. Les photos et vidéos ne sont plus dans la galerie : cette action est irréversible.") },
             confirmButton = {
                 TextButton(onClick = {
                     dialog = Dialog.None

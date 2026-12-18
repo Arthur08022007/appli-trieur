@@ -15,8 +15,8 @@ android {
         // avec MediaStore.createDeleteRequest (confirmation système).
         minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.5.0"
     }
 
     // Clé de signature fixe (secrets GitHub SIGNING_KEYSTORE_BASE64 / SIGNING_PASSWORD) :
